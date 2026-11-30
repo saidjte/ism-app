@@ -2,6 +2,7 @@
 /**
  * API الطلبات المعلقة في نقطة البيع (POS)
  * CRUD على جدول held_carts — بدلاً من localStorage
+ * v6.3.9: مصادقة توكن ذاتية الاحتواء (بدون TokenAuthMiddleware)
  *
  * الإجراءات:
  *   GET  action=list       — جلب كل الطلبات المعلقة للمستخدم الحالي
@@ -38,18 +39,68 @@ try {
 if (ob_get_level()) ob_clean();
 
 // === فحص تسجيل الدخول — جلسة الويب أو توكن الهاتف (نفس جدول api_tokens) ===
-// v6.1.7: التطبيق لا يملك جلسة PHP — يصادق بتوكن api_tokens عبر TokenAuthMiddleware،
-// فتظهر الطلبات المعلقة من التطبيق في نقطة البيع على الويب والعكس (قائمة مشتركة).
+// v6.3.9: تحقق ذاتي الاحتواء من التوكن — لا يعتمد على وجود TokenAuthMiddleware
+// ولا على نسخة النظام؛ يقرأ التوكن من نفس المصادر الخمسة ويتحقق مباشرة من
+// api_tokens (الجدول موجود حتماً لأن دخول الهاتف يعمل عبره) برسائل تشخيصية.
 $authViaToken = false;
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['logged_in'])) {
-    if (!class_exists('TokenAuthMiddleware')) {
-        @require_once __DIR__ . '/../includes/Router/Middleware/TokenAuthMiddleware.php';
-    }
+    // 1) استخراج التوكن — ?token= لا يحذفه Apache أبداً، والرؤوس احتياط
     $mobileToken = $_GET['token'] ?? ($_SERVER['HTTP_X_API_TOKEN'] ?? '');
-    if ($mobileToken !== '' && class_exists('TokenAuthMiddleware') && TokenAuthMiddleware::handle()) {
+    if ($mobileToken === '' && preg_match('/Bearer\s+(.+)$/i', $_SERVER['HTTP_AUTHORIZATION'] ?? '', $m)) {
+        $mobileToken = trim($m[1]);
+    }
+    if ($mobileToken === '' && preg_match('/Bearer\s+(.+)$/i', $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '', $m)) {
+        $mobileToken = trim($m[1]);
+    }
+
+    if ($mobileToken === '') {
+        heldCartsJsonError('رمز المصادقة مفقود (401) — سجّل الدخول من التطبيق من جديد.', 401);
+    }
+
+    // 2) تحقق مباشر من api_tokens — نفس استعلام الوسيط بالضبط
+    try {
+        $stmtAuth = getDBConnection()->prepare("
+            SELECT at.id, at.user_id, at.is_revoked, at.expires_at,
+                   u.username, u.full_name, u.role, u.is_active
+            FROM api_tokens at
+            JOIN users u ON at.user_id = u.id
+            WHERE at.token_hash = ?
+        ");
+        $stmtAuth->execute([hash('sha256', $mobileToken)]);
+        $tokenRow = $stmtAuth->fetch(PDO::FETCH_ASSOC);
+
+        if (!$tokenRow) {
+            heldCartsJsonError('رمز المصادقة غير صالح (401) — سجّل الدخول من التطبيق من جديد.', 401);
+        }
+        if (!empty($tokenRow['is_revoked'])) {
+            heldCartsJsonError('تم إبطال رمز هذا الجهاز (401) — سجّل الدخول من التطبيق من جديد.', 401);
+        }
+        if (!empty($tokenRow['expires_at']) && strtotime($tokenRow['expires_at']) < time()) {
+            heldCartsJsonError('انتهت صلاحية رمز هذا الجهاز (401) — سجّل الدخول من التطبيق من جديد.', 401);
+        }
+        if (empty($tokenRow['is_active'])) {
+            heldCartsJsonError('الحساب معطّل (403) — تواصل مع المدير.', 403);
+        }
+
+        // 3) نفس تعيينات الوسيط — للتوافق مع hasPermission وبقية الكود
+        $_SESSION['user_id'] = intval($tokenRow['user_id']);
+        $_SESSION['username'] = $tokenRow['username'];
+        $_SESSION['user_name'] = $tokenRow['full_name'];
+        $_SESSION['user_role'] = $tokenRow['role'];
+        $_SESSION['logged_in'] = true;
+        $_SESSION['last_activity'] = time();
+        $_SESSION['mobile_user_id'] = intval($tokenRow['user_id']);
+        $_SESSION['auth_via_token'] = true;
         $authViaToken = true;
-    } else {
-        heldCartsJsonError('يجب تسجيل الدخول أولاً.', 401);
+
+        // تحديث آخر استخدام للرمز — صامت، لا يوقف الطلب
+        try {
+            getDBConnection()->prepare("UPDATE api_tokens SET last_used_at = NOW() WHERE id = ?")
+                ->execute([$tokenRow['id']]);
+        } catch (\Throwable $e) {
+        }
+    } catch (\Throwable $e) {
+        heldCartsJsonError('خطأ في التحقق من المصادقة (500) — تأكد من وجود جدول api_tokens: ' . $e->getMessage(), 500);
     }
 }
 
