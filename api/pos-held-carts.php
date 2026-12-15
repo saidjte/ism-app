@@ -185,6 +185,9 @@ switch ($action) {
                     'cart_id'   => $row['cart_id'],
                     'items'     => $data['items'] ?? [],
                     'discount'  => floatval($data['discount'] ?? 0),
+                    // v6.4.0: نوع وقيمة الخصم الخام — لاسترجاع خصم النسبة بدقة على الويب والتطبيق
+                    'discountType'  => $data['discountType'] ?? 'amount',
+                    'discountValue' => isset($data['discountValue']) ? floatval($data['discountValue']) : floatval($data['discount'] ?? 0),
                     'subtotal'  => floatval($data['subtotal'] ?? 0),
                     'tax'       => floatval($data['tax'] ?? 0),
                     'total'     => floatval($row['total']),

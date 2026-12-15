@@ -517,7 +517,7 @@ require_once 'includes/header.php';
 </audio>
 <?php endif; ?>
 
-<link rel="stylesheet" href="<?php echo $base_url ?? ''; ?>/assets/css/pages-pos.css?<?php echo $css_version ?? 'v=6.3.5'; ?>">
+<link rel="stylesheet" href="<?php echo $base_url ?? ''; ?>/assets/css/pages-pos.css?<?php echo $css_version ?? 'v=6.4.0'; ?>">
 
 <script src="<?php echo $base_url ?? ''; ?>/assets/js/thermal-printer.js"></script>
 <script <?php echo class_exists('SecurityHeaders') ? SecurityHeaders::nonceAttr() : ''; ?>>
@@ -614,7 +614,9 @@ $pos_js_texts = [
 echo json_encode($pos_js_texts, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 ?>;
 </script>
-<script src="<?php echo $base_url ?? ''; ?>/assets/js/pages-pos.js?<?php echo $css_version ?? 'v=6.3.5'; ?>"></script>
+<script src="<?php echo $base_url ?? ''; ?>/assets/js/pages-pos.js?<?php echo $css_version ?? 'v=6.4.0'; ?>"></script>
+<!-- v6.4.0: الطلبات المعلقة في قاعدة البيانات — نفس مخزن تطبيق الهاتف (held_carts) -->
+<script src="<?php echo $base_url ?? ''; ?>/assets/js/pos-held-carts-db.js?<?php echo $css_version ?? 'v=6.4.0'; ?>"></script>
 
 <?php require_once 'includes/barcode-scanner.php'; ?>
 <?php require_once 'includes/footer.php'; ?>
