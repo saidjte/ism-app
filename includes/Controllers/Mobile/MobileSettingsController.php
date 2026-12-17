@@ -46,6 +46,7 @@ class MobileSettingsController extends ApiController
         'show_logo_on_invoice', 'show_store_info_on_invoice', 'invoice_header_text', 'invoice_footer',
         // الطابعة الحرارية
         'thermal_printer_enabled', 'thermal_printer_type',
+        'thermal_printer_ip', 'thermal_printer_port',
         'thermal_printer_width', 'thermal_auto_print', 'thermal_auto_cut',
         'thermal_cash_drawer', 'thermal_receipt_footer',
         // الواتساب
@@ -138,6 +139,7 @@ class MobileSettingsController extends ApiController
                 'show_logo_on_invoice' => 'invoice', 'show_store_info_on_invoice' => 'invoice',
                 'invoice_header_text' => 'invoice', 'invoice_footer' => 'invoice',
                 'thermal_printer_enabled' => 'thermal_printer', 'thermal_printer_type' => 'thermal_printer',
+                'thermal_printer_ip' => 'thermal_printer', 'thermal_printer_port' => 'thermal_printer',
                 'thermal_printer_width' => 'thermal_printer', 'thermal_auto_print' => 'thermal_printer',
                 'thermal_auto_cut' => 'thermal_printer', 'thermal_cash_drawer' => 'thermal_printer',
                 'thermal_receipt_footer' => 'thermal_printer',

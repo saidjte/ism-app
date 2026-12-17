@@ -49,9 +49,65 @@ if (!function_exists('hasPermission')) {
     require_once __DIR__ . '/../includes/permissions.php';
 }
 
-// فحص تسجيل الدخول
+// === فحص تسجيل الدخول — جلسة الويب أو توكن الهاتف (نفس جدول api_tokens) ===
+// v6.5.0: تحقق ذاتي الاحتواء من التوكن — نفس نمط pos-held-carts.php v6.3.9
+// يسمح للتطبيق (ism-pos-android) بجلب تفاصيل الفاتورة لعملية الاسترجاع
+$authViaToken = false;
 if (!isset($_SESSION['user_id']) || !isset($_SESSION['logged_in'])) {
-    searchJsonError(t('pos_session_expired'), 401);
+    $mobileToken = $_GET['token'] ?? ($_SERVER['HTTP_X_API_TOKEN'] ?? '');
+    if ($mobileToken === '' && preg_match('/Bearer\s+(.+)$/i', $_SERVER['HTTP_AUTHORIZATION'] ?? '', $m)) {
+        $mobileToken = trim($m[1]);
+    }
+    if ($mobileToken === '' && preg_match('/Bearer\s+(.+)$/i', $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '', $m)) {
+        $mobileToken = trim($m[1]);
+    }
+
+    if ($mobileToken === '') {
+        searchJsonError('رمز المصادقة مفقود (401) — سجّل الدخول من جديد.', 401);
+    }
+
+    try {
+        $stmtAuth = getDBConnection()->prepare("
+            SELECT at.id, at.user_id, at.is_revoked, at.expires_at,
+                   u.username, u.full_name, u.role, u.is_active
+            FROM api_tokens at
+            JOIN users u ON at.user_id = u.id
+            WHERE at.token_hash = ?
+        ");
+        $stmtAuth->execute([hash('sha256', $mobileToken)]);
+        $tokenRow = $stmtAuth->fetch(PDO::FETCH_ASSOC);
+
+        if (!$tokenRow) {
+            searchJsonError('رمز المصادقة غير صالح (401) — سجّل الدخول من جديد.', 401);
+        }
+        if (!empty($tokenRow['is_revoked'])) {
+            searchJsonError('تم إبطال رمز هذا الجهاز (401) — سجّل الدخول من جديد.', 401);
+        }
+        if (!empty($tokenRow['expires_at']) && strtotime($tokenRow['expires_at']) < time()) {
+            searchJsonError('انتهت صلاحية رمز هذا الجهاز (401) — سجّل الدخول من جديد.', 401);
+        }
+        if (empty($tokenRow['is_active'])) {
+            searchJsonError('الحساب معطّل (403) — تواصل مع المدير.', 403);
+        }
+
+        $_SESSION['user_id'] = intval($tokenRow['user_id']);
+        $_SESSION['username'] = $tokenRow['username'];
+        $_SESSION['user_name'] = $tokenRow['full_name'];
+        $_SESSION['user_role'] = $tokenRow['role'];
+        $_SESSION['logged_in'] = true;
+        $_SESSION['last_activity'] = time();
+        $_SESSION['mobile_user_id'] = intval($tokenRow['user_id']);
+        $_SESSION['auth_via_token'] = true;
+        $authViaToken = true;
+
+        try {
+            getDBConnection()->prepare("UPDATE api_tokens SET last_used_at = NOW() WHERE id = ?")
+                ->execute([$tokenRow['id']]);
+        } catch (\Throwable $e) {
+        }
+    } catch (\Throwable $e) {
+        searchJsonError('خطأ في التحقق من المصادقة (500): ' . $e->getMessage(), 500);
+    }
 }
 
 header('Content-Type: application/json; charset=utf-8');
