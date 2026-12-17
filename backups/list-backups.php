@@ -120,7 +120,7 @@ $dlToken = AppCsrf::generateToken();
     <?php endif; ?>
     <?php foreach ($errors as $err): ?>
         <div class="alert alert-error"><?php echo htmlspecialchars($err); ?></div>
-    <?php endif; ?>
+    <?php endforeach; ?>
 
     <!-- إنشاء نسخة جديدة + استعادة من ملف مرفوع -->
     <div class="card" style="margin-bottom:1rem;">
