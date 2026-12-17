@@ -13,7 +13,7 @@
 // PATCH (+1): إصلاحات أمنية وأخطاء
 // MINOR (+1): ميزات جديدة متوافقة مع الإصدارات السابقة
 // MAJOR (+1): تغييرات غير متوافقة
-define('APP_VERSION', '6.3.9');
+define('APP_VERSION', '6.4.1');
 
 // ===== قائمة فحص الملفات لكل إصدار =====
 $FILE_CHECKS = [
@@ -2281,4 +2281,10 @@ $FILE_CHECKS['6.1.6'] = [
     'includes/languages/en.php' => 'ترجمات الإنجليزية (15 مفتاح جديد مطابق + pos_receipt_number: Receipt No)',
     'includes/languages/fr.php' => 'ترجمات الفرنسية (15 مفتاح جديد مطابق + pos_receipt_number: N° du reçu)',
     'includes/upgrades/upgrade-constants.php' => 'ثوابت التحديث (APP_VERSION 6.1.6 + CHANGELOG + FILE_CHECKS + DB_UPDATES entry)',
+];
+
+$FILE_CHECKS['6.4.1'] = [
+    'includes/upgrades/upgrade-fixes.php' => 'فحص الملفات (v6.4.1: خريطة المسارات القديمة units/* → الجذر وCsrf.php → csrf.php + استثناء ملفات التحديث المؤقتة المتقاعدة عمدًا — قضى على 51 مفقودًا زائفًا في صفحة التحديث)',
+    'backups/list-backups.php' => 'قائمة النسخ الاحتياطية (أعيد بناؤها: كانت ساقطة من المستودع لأن مجلد backups/ مستثنى في .gitignore — إنشاء/تحميل/استعادة/رفع/حذف على دوال config/backup.php بصلاحيات backups.*)',
+    'includes/upgrades/upgrade-constants.php' => 'ثوابت التحديث (APP_VERSION 6.4.1 + FILE_CHECKS 6.4.1)',
 ];

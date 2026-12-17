@@ -137,12 +137,58 @@ function runFullCheck($pdo, $baseDir) {
     } catch (\Throwable $e) { $missing = $REQUIRED_TABLES; }
 
     // فحص الملفات
-    $totalFiles = 0; $presentFiles = 0; $missingFiles = [];
+    // v6.4.1: الفحص كان يبلغ عن ملفات مفقودة زائفًا لثلاث فئات:
+    //  1) مسارات هيكل قديم أعيدت هيكلته لاحقًا (units/* سُطّحت إلى الجذر،
+    //     وincludes/Csrf.php دُمج في includes/csrf.php لتعارض أحرف NTFS)
+    //     — تُحل عبر خريطة المسارات القديمة إلى مسارها الحالي قبل الحكم.
+    //  2) ملفات مؤقتة ينشئها نظام التحديث القديم ثم يحذفها (upgrades/*،
+    //     tests/upgrade-constants.php) — متقاعدة عمدًا: تُستثنى من العدّ
+    //     لأن غيابها هو الوضع السليم.
+    //  3) صفحة backups/list-backups.php سقطت من المستودع لأن مجلد
+    //     backups/ مستثنى في .gitignore — أُعيد إدراجها فعليًا (v6.4.1).
+    $legacyFilePaths = [
+        // دمج Csrf.php في csrf.php بسبب تعارض الأحرف على NTFS
+        'includes/Csrf.php' => 'includes/csrf.php',
+    ];
+    $legacyFilePathPrefixes = [
+        // تسطيح وحدات units/ إلى الجذر (إعادة الهيكلة بعد v5.x)
+        'units/',
+    ];
+    $retiredFilePaths = [
+        // لقطات مؤقتة من ثوابت التحديث كان ينشئها نظام الترقية ثم يمسحها
+        'upgrades/upgrade-constants.php',
+        // نسخة مزامنة مؤقتة من تحسينات الفهارس
+        'upgrades/upgrade-db.php',
+        // لقطة اختبارات مؤقتة من ثوابت التحديث
+        'tests/upgrade-constants.php',
+    ];
+    $resolveLegacyFilePath = static function (string $file) use ($legacyFilePaths, $legacyFilePathPrefixes, $baseDir): ?string {
+        if (isset($legacyFilePaths[$file])) {
+            $mapped = $legacyFilePaths[$file];
+            return ($mapped !== '' && file_exists($baseDir . '/' . $mapped)) ? $mapped : null;
+        }
+        foreach ($legacyFilePathPrefixes as $prefix) {
+            if (strpos($file, $prefix) === 0) {
+                $mapped = substr($file, strlen($prefix));
+                if ($mapped !== '' && file_exists($baseDir . '/' . $mapped)) return $mapped;
+            }
+        }
+        return null;
+    };
+
+    $totalFiles = 0; $presentFiles = 0; $retiredFiles = 0; $missingFiles = [];
     foreach ($FILE_CHECKS as $ver => $files) {
         foreach ($files as $file => $desc) {
+            if (in_array($file, $retiredFilePaths, true)) { $retiredFiles++; continue; }
             $totalFiles++;
-            if (file_exists($baseDir . '/' . $file)) $presentFiles++;
-            else $missingFiles[] = ['version' => $ver, 'file' => $file, 'desc' => $desc];
+            if (file_exists($baseDir . '/' . $file)) {
+                $presentFiles++;
+            } elseif ($resolveLegacyFilePath($file) !== null) {
+                // المسار القديم غير موجود لكن ملفه الحالي بالهيكل الجديد موجود
+                $presentFiles++;
+            } else {
+                $missingFiles[] = ['version' => $ver, 'file' => $file, 'desc' => $desc];
+            }
         }
     }
 
@@ -211,6 +257,7 @@ function runFullCheck($pdo, $baseDir) {
         'total_tables' => count($REQUIRED_TABLES),
         'present_files' => $presentFiles,
         'total_files' => $totalFiles,
+        'retired_files' => $retiredFiles,
         'missing_files' => $missingFiles,
     ];
 }
