@@ -171,6 +171,9 @@ class MobilePosController extends ApiController
                 'store_address' => $storeAddress,
                 'currency' => $currency,
                 'date' => date('Y-m-d H:i:s'),
+                // v6.5.1: رقم الإيصال يولده SaleService لمبيعات الهاتف + رقم البيع
+                'receipt_no' => strval($result['receipt_no'] ?? ''),
+                'sale_id' => intval($result['sale_id'] ?? 0),
                 'total' => $totalAmount,
                 'discount' => $discount,
                 'paid' => $paidAmount,

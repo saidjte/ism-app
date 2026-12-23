@@ -175,6 +175,28 @@ class SaleService
 
             $pdo->commit();
 
+            // v6.5.1: توليد رقم الإيصال لمبيعات الهاتف — نفس خوارزمية pos-process-sale.php.
+            // كانت مبيعات المحمول بلا receipt_no فلا يمكن استرجاعها برقم الإيصال ولا تتبعها.
+            $receipt_no = '';
+            try {
+                $hasReceiptNo = $pdo->query("SHOW COLUMNS FROM sales LIKE 'receipt_no'")->fetchAll(PDO::FETCH_COLUMN);
+                if (!empty($hasReceiptNo) && !empty($all_sale_ids)) {
+                    $todayStr = date('Ymd');
+                    $lastNo = 0;
+                    $lastRow = $pdo->query("SELECT receipt_no FROM sales WHERE receipt_no LIKE '{$todayStr}-%' ORDER BY receipt_no DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+                    if ($lastRow && preg_match('/(\d{4})$/', $lastRow['receipt_no'], $m)) {
+                        $lastNo = intval($m[1]);
+                    }
+                    $receipt_no = $todayStr . '-' . str_pad($lastNo + 1, 4, '0', STR_PAD_LEFT);
+                    $ph = implode(',', array_fill(0, count($all_sale_ids), '?'));
+                    $pdo->prepare("UPDATE sales SET receipt_no = ? WHERE id IN ($ph)")
+                        ->execute(array_merge([$receipt_no], array_map('intval', $all_sale_ids)));
+                }
+            } catch (\Throwable $e) {
+                $receipt_no = '';
+                self::logError($e, 'create(receipt_no)');
+            }
+
             // تسجيل النشاط
             try {
                 addAuditLog('sale_add', "تسجيل {$sale_count} عمليات بيع - الإجمالي: " . number_format($grand_total, 2), '', 'sale', intval($all_sale_ids[0] ?? 0));
@@ -186,6 +208,7 @@ class SaleService
                 'success' => true,
                 'sale_id' => intval($all_sale_ids[0] ?? 0),
                 'sale_ids' => $all_sale_ids,
+                'receipt_no' => $receipt_no,
                 'message' => 'تم تسجيل ' . $sale_count . ' عمليات بيع بنجاح - الإجمالي: ' . formatMoney($grand_total) . ' - الربح: ' . formatMoney($grand_profit),
                 'summary' => [
                     'total' => $grand_total,
